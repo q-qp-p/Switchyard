@@ -2553,9 +2553,12 @@ stamp every request of one evaluation with it, sub-agents included, so the
 budget means "reviews for this task" even behind a gateway shared by many
 tasks — then the session id resolved from harness headers (such as
 <code>x-switchyard-session-id</code>), and one scope per server when neither is present.
-A failed consult refunds the review budget and counts toward a separate cap of 3.
-An unparseable verdict also refunds the budget and passes the turn through as
-APPROVE.</p>
+A failed advisor call refunds the review budget. An unparseable verdict also
+refunds the budget and passes the turn through. Both count toward a separate
+limit of three failures in the same scope. After the third failure, later
+requests in that scope return the executor's answer without review, even with
+<code>fail_open = false</code>. If the gate evicts that scope at its 1,024-scope limit,
+the failure count resets and reviews can resume.</p>
 <p>Long sessions are truncated middle-out before the consult: the transcript keeps
 the task statement at the start and the most recent work at the end, marked
 <code>...&lt;middle of the conversation truncated&gt;...</code>, capped at
@@ -2647,7 +2650,7 @@ would miss them).</p>
 <tr>
 <td><code>fail_open</code></td>
 <td><code>true</code></td>
-<td>Failures returned to the core algorithm pass the turn through. The Rust runner stops HTTP client failures regardless of this setting.</td>
+<td>If an advisor call fails, return the executor's answer (<code>true</code>) or a server error (<code>false</code>). After three failures in the same scope, both settings skip review.</td>
 </tr>
 <tr>
 <td><code>reviewer_system_prompt</code></td>

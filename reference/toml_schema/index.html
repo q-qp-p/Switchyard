@@ -2314,6 +2314,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#vgr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vgr
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2849,6 +2860,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#vgr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vgr
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2976,7 +2998,7 @@ route reaches no upstream. A file without a <code>[targets]</code> table is reje
 <td><code>extra_headers</code></td>
 <td style="text-align: center;">No</td>
 <td><code>{}</code></td>
-<td>Custom HTTP headers sent to the model server. Set credentials with <code>api_key_env</code> or <code>forward_auth</code>; the server rejects headers owned by the selected auth mode. Header names are case-insensitive.</td>
+<td>Custom HTTP headers sent to the model server. Set credentials with <code>api_key_env</code> or <code>forward_auth</code>; the server rejects headers owned by the selected auth mode. Header names are case-insensitive. Configured values replace caller values for the same name.</td>
 </tr>
 <tr>
 <td><code>responses_reasoning</code></td>
@@ -3047,6 +3069,8 @@ For shared credentials, HTTP 429 also triggers cooldown by default. During coold
 ordered fallback tries the next candidate. A terminal cooldown error returns HTTP
 503. Calls resume together after expiry. Auxiliary calls and errors after a stream
 is returned leave cooldown state unchanged.</p>
+<p>When retries are exhausted, Switchyard returns the upstream error with its
+<code>Retry-After</code>, <code>retry-after-ms</code>, and <code>x-should-retry</code> headers from the last attempt.</p>
 <p>With <code>fallback_on_rate_limit = false</code>, HTTP 429 does not start cooldown, so later
 requests can receive the upstream response too. Retry budgets and deadlines still
 apply. Other errors keep their existing fallback and cooldown behavior. This option
@@ -3156,10 +3180,16 @@ such clients.</p>
 <td>unset</td>
 <td>Reasoning effort forced on every request to this target, replacing the value the caller sent (<code>reasoning.effort</code> on <code>openai_responses</code>, <code>reasoning_effort</code> on <code>openai_chat</code>, <code>output_config.effort</code> on <code>anthropic_messages</code>, which accepts <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, or <code>max</code>). Use it to run one target at a different effort than the client asked for, for example a strong tier at <code>max</code> behind a client that sends <code>high</code>.</td>
 </tr>
+<tr>
+<td><code>media</code></td>
+<td style="text-align: center;">No</td>
+<td>unset</td>
+<td>Requires the <code>media</code> Cargo feature. Per-target image resizing, video format, frame sampling, and preparation limits. See the <a href="https://github.com/NVIDIA-NeMo/Switchyard/blob/e4e734deab9f976c499ec3ad8a5f6b57a727d6cc/crates/libsy-llm-client/MEDIA.md">media settings</a>.</td>
+</tr>
 </tbody>
 </table>
 <p>Switchyard routes on target names, so several targets may share one <code>id</code>. Each target keeps its
-own <code>llm_client</code>, <code>system_prompt</code>, <code>extra_body</code>, <code>omit_body_fields</code>, and <code>reasoning_effort</code>. For
+own <code>llm_client</code>, <code>system_prompt</code>, <code>extra_body</code>, <code>omit_body_fields</code>, <code>reasoning_effort</code>, and <code>media</code>. For
 example, one route can run the same model at two efforts:</p>
 <div class="language-toml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">[targets.capable]</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;gpt&quot;</span>
@@ -3269,20 +3299,20 @@ the choice descriptions.</p>
 <tr>
 <td><code>tool_calling</code></td>
 <td style="text-align: center;">No</td>
-<td>unset</td>
-<td>Tool-calling support advertised by <code>GET /v1/models</code>. When <code>false</code>, the server rejects tool definitions, tool controls, and tool history with HTTP 400 before dispatch. Unset values appear as <code>null</code>. Explicit <code>true</code> and unset values do not restrict requests.</td>
+<td><code>true</code></td>
+<td>Tool-calling support advertised by <code>GET /v1/models</code>. When <code>false</code>, the server rejects tool definitions, enabled tool controls, and tool history with HTTP 400 before dispatch. Text requests can explicitly disable tools with <code>tool_choice: "none"</code> or parallel calls with <code>parallel_tool_calls: false</code>. Explicit <code>true</code> and unset values appear as <code>true</code> and do not restrict requests.</td>
 </tr>
 <tr>
-<td><code>reasoning</code></td>
+<td><code>reasoning_levels</code></td>
 <td style="text-align: center;">No</td>
 <td>unset</td>
-<td>When <code>false</code>, the server rejects reasoning controls with HTTP 400 before dispatch. Explicit <code>true</code> and unset values do not restrict requests. The server does not include this declaration in <code>GET /v1/models</code>.</td>
+<td>Reasoning efforts advertised in <code>GET /v1/models</code> as <code>data[].supported_reasoning_efforts</code>. Unset values appear as <code>null</code> and do not restrict requests. When <code>[]</code>, the server rejects reasoning controls with HTTP 400 before dispatch. When non-empty, the server rejects a reasoning effort outside the list with HTTP 400. Declare only efforts that every target the route can select accepts. This key replaces <code>reasoning</code>.</td>
 </tr>
 <tr>
 <td><code>vision</code></td>
 <td style="text-align: center;">No</td>
 <td>unset</td>
-<td>Image-input support advertised in <code>GET /v1/models</code> under <code>data[].capabilities.vision</code>. When <code>false</code>, the server rejects images with HTTP 400 before dispatch, including images in tool results. Unset values appear as <code>null</code>. Explicit <code>true</code> and unset values do not restrict requests. Declare <code>true</code> only when every target the route can select accepts images.</td>
+<td>Image-input support advertised in <code>GET /v1/models</code> under <code>data[].capabilities.vision</code>. When <code>false</code>, the server rejects images with HTTP 400 before dispatch, including images in tool results. Unset values appear as <code>false</code> in <code>GET /v1/models</code>. Explicit <code>true</code> and unset values do not restrict requests. Declare <code>true</code> only when every target the route can select accepts images.</td>
 </tr>
 </tbody>
 </table>
@@ -3298,7 +3328,7 @@ counts. Plain <code>decide</code> and <code>execute</code> retain task routing. 
 </span></code></pre></div>
 <p>All keys are required. Limits must be positive. Missing or stale observations retain
 the task decision. See the
-<a href="https://github.com/NVIDIA-NeMo/Switchyard/blob/6e4864d01ad0f67c74194fa8544102a232f4969c/examples/dynamo-preproc/README.md#task-classification-and-queue-based-routing">Dynamo PreProc example</a>
+<a href="https://github.com/NVIDIA-NeMo/Switchyard/blob/e4e734deab9f976c499ec3ad8a5f6b57a727d6cc/examples/dynamo-preproc/README.md#task-classification-and-queue-based-routing">Dynamo PreProc example</a>
 for collection and capacity safeguards.</p>
 <h3 id="noop"><code>noop</code><a class="headerlink" href="#noop" title="Permanent link">&para;</a></h3>
 <p>Returns a buffered assistant response containing <code>OK</code> without calling an
@@ -3478,6 +3508,12 @@ dependencies available in the active virtual environment.</p>
 <td style="text-align: center;">No</td>
 <td>unset</td>
 <td>Bounds the whole judge consultation in milliseconds, the model call and the response drain included. On expiry the judge is treated as unavailable and follows the route's <code>fail_open</code> setting. Must be at least <code>1</code>. Unset leaves the consultation unbounded.</td>
+</tr>
+<tr>
+<td><code>judge_max_images</code></td>
+<td style="text-align: center;">No</td>
+<td>unset</td>
+<td>Capability and custom modes only. Limits images attached to the latest user instruction message: <code>0</code> omits them from the judge input; <code>N</code> rejects requests with more than <code>N</code> in that message. See <a href="../../routing_algorithms/llm_classifier_routing/#control-images-shown-to-the-judge">Control images shown to the judge</a>.</td>
 </tr>
 <tr>
 <td><code>response_format_type</code></td>
@@ -3833,6 +3869,18 @@ the signals work and for tuning.</p>
 <td>System prompt prepended for capable requests.</td>
 </tr>
 <tr>
+<td><code>cache_aware</code></td>
+<td style="text-align: center;">No</td>
+<td><code>false</code></td>
+<td>Checks the estimated cost of proposed switches. Holds and hard overrides take precedence. See <a href="../../routing_algorithms/stage_router_routing/#cache-aware-switches">Cache-aware switches</a>.</td>
+</tr>
+<tr>
+<td><code>max_switch_cost_overhead</code></td>
+<td style="text-align: center;">No</td>
+<td><code>0.10</code></td>
+<td>Maximum extra cost as a fraction of the destination's estimated bill, in <code>[0, 1]</code>. At the limit, the proposed switch goes through.</td>
+</tr>
+<tr>
 <td><code>efficient_system_prompt</code></td>
 <td style="text-align: center;">No</td>
 <td>unset</td>
@@ -3843,6 +3891,12 @@ the signals work and for tuning.</p>
 <td style="text-align: center;">No</td>
 <td><code>3</code></td>
 <td>Trailing tool results the signals are computed over.</td>
+</tr>
+<tr>
+<td><code>compaction_override</code></td>
+<td style="text-align: center;">No</td>
+<td><code>true</code></td>
+<td>Context compaction forces capable. Set <code>false</code> to use the other signals and picker normally.</td>
 </tr>
 <tr>
 <td><code>capable_hold_turns</code></td>
@@ -3992,6 +4046,12 @@ so it is consulted on every ambiguous turn and never retains a verdict.</p>
 <td style="text-align: center;">No</td>
 <td>unset</td>
 <td>LLM judges default to task messages. Decision judges default to 10 recent messages plus the opening task. An explicit value counts trailing messages, while the route window counts tool results.</td>
+</tr>
+<tr>
+<td><code>classifier.judge_max_images</code></td>
+<td style="text-align: center;">No</td>
+<td>unset</td>
+<td>Limits images attached to the latest user instruction message. Unset keeps them; <code>0</code> omits them from the judge input; a positive limit rejects excess. Earlier messages, tool screenshots, and the answer request are unchanged.</td>
 </tr>
 <tr>
 <td><code>classifier.prompt</code></td>
@@ -4162,6 +4222,12 @@ confidence threshold. Tool signals still drive escalation and recovery. See
 <td>LLM judges default to task messages. Decision judges default to 10 recent messages plus the opening task. An explicit value sets the trailing message window.</td>
 </tr>
 <tr>
+<td><code>classifier.judge_max_images</code></td>
+<td style="text-align: center;">No</td>
+<td>unset</td>
+<td>Limits images attached to the latest user instruction message. Unset keeps them; <code>0</code> omits them from the judge input; a positive limit rejects excess. Earlier messages, tool screenshots, and the answer request are unchanged.</td>
+</tr>
+<tr>
 <td><code>classifier.prompt</code></td>
 <td style="text-align: center;">No</td>
 <td>packaged prompt</td>
@@ -4214,6 +4280,12 @@ confidence threshold. Tool signals still drive escalation and recovery. See
 <td style="text-align: center;">No</td>
 <td><code>3</code></td>
 <td>Trailing tool results the signals are computed over.</td>
+</tr>
+<tr>
+<td><code>stage.compaction_override</code></td>
+<td style="text-align: center;">No</td>
+<td><code>true</code></td>
+<td>Same compaction override as <code>stage_router</code>. Can also be set per <code>efficient</code> or <code>capable</code> profile.</td>
 </tr>
 <tr>
 <td><code>stage.capable_hold_turns</code></td>
@@ -4374,6 +4446,126 @@ advisor's plan. See
 </tr>
 </tbody>
 </table>
+<h3 id="vgr"><code>vgr</code><a class="headerlink" href="#vgr" title="Permanent link">&para;</a></h3>
+<p>Generates an efficient candidate and verifies it before serving a final answer.
+See <a href="../../routing_algorithms/vgr_routing/">Verification-Gated Routing</a> for the
+verification policy, tool turns, handoff behavior, and serving modes.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th style="text-align: center;">Required</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>efficient_target</code></td>
+<td style="text-align: center;">Yes</td>
+<td>—</td>
+<td>Target that generates the candidate.</td>
+</tr>
+<tr>
+<td><code>capable_target</code></td>
+<td style="text-align: center;">Yes</td>
+<td>—</td>
+<td>Target used when the candidate is not accepted. Must resolve to a different model ID from <code>efficient_target</code>.</td>
+</tr>
+<tr>
+<td><code>judge_target</code></td>
+<td style="text-align: center;">No</td>
+<td><code>efficient_target</code></td>
+<td>Target used for efficient-tier verification.</td>
+</tr>
+<tr>
+<td><code>capable_judge_target</code></td>
+<td style="text-align: center;">No</td>
+<td>unset</td>
+<td>Optional target for capable-tier confirmation.</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td style="text-align: center;">No</td>
+<td><code>off</code></td>
+<td><code>off</code> serves capable directly; <code>shadow</code> evaluates but serves capable; <code>evaluate</code> serves the policy decision for evaluation; <code>active</code> serves it in production.</td>
+</tr>
+<tr>
+<td><code>active_approval</code></td>
+<td style="text-align: center;">In <code>active</code> mode</td>
+<td>unset</td>
+<td>Must be <code>"prospective-validation-and-canary-approved"</code>.</td>
+</tr>
+<tr>
+<td><code>deadline_seconds</code></td>
+<td style="text-align: center;">No</td>
+<td><code>30</code></td>
+<td>Time budget for the efficient attempt and verification. Must be finite and greater than zero.</td>
+</tr>
+<tr>
+<td><code>bounded_efficient</code></td>
+<td style="text-align: center;">No</td>
+<td><code>true</code></td>
+<td>Enforce the decision deadline and efficient turn budget.</td>
+</tr>
+<tr>
+<td><code>task_typing</code></td>
+<td style="text-align: center;">No</td>
+<td><code>true</code></td>
+<td>Use a judge call to select the task's verification path.</td>
+</tr>
+<tr>
+<td><code>breaker_threshold</code></td>
+<td style="text-align: center;">No</td>
+<td><code>5</code></td>
+<td>Efficient endpoint failures needed to open the circuit breaker. Must be at least <code>1</code>.</td>
+</tr>
+<tr>
+<td><code>breaker_cooldown_seconds</code></td>
+<td style="text-align: center;">No</td>
+<td><code>30</code></td>
+<td>Wait before retrying an open efficient circuit. Must be finite and greater than zero.</td>
+</tr>
+<tr>
+<td><code>confirmed_recovery_min_clean_tail</code></td>
+<td style="text-align: center;">No</td>
+<td>unset</td>
+<td>Clean trailing tool results needed to accept a recovered run with capable-judge confirmation.</td>
+</tr>
+<tr>
+<td><code>agentic_handoff</code></td>
+<td style="text-align: center;">No</td>
+<td><code>false</code></td>
+<td>Tell the capable tier when it inherits unverified tool-using work.</td>
+</tr>
+<tr>
+<td><code>compact_handoff</code></td>
+<td style="text-align: center;">No</td>
+<td><code>false</code></td>
+<td>Condense efficient-tier history at handoff. Requires <code>agentic_handoff = true</code>. Experimental and lossy.</td>
+</tr>
+<tr>
+<td><code>efficient_turn_budget_seconds</code></td>
+<td style="text-align: center;">No</td>
+<td>unset</td>
+<td>Wall-clock budget for efficient work within one user turn, including tool execution. Must be finite and greater than zero.</td>
+</tr>
+<tr>
+<td><code>latch_escalation</code></td>
+<td style="text-align: center;">No</td>
+<td><code>false</code></td>
+<td>Retain escalation across later user turns. In <code>shadow</code> mode, the hold ends at the next user turn.</td>
+</tr>
+<tr>
+<td><code>efficient_supports_attachments</code></td>
+<td style="text-align: center;">No</td>
+<td><code>false</code></td>
+<td>Allow the efficient tier to attempt requests containing attachments. The model must support the input.</td>
+</tr>
+</tbody>
+</table>
+<p>Start with the <a href="../../routing_algorithms/vgr_routing/#configure-a-route">route configuration</a>
+or the <a href="https://github.com/NVIDIA-NeMo/Switchyard/blob/e4e734deab9f976c499ec3ad8a5f6b57a727d6cc/examples/vgr-local-servers.toml">complete local-server example</a>.</p>
 <h2 id="validation-errors">Validation Errors<a class="headerlink" href="#validation-errors" title="Permanent link">&para;</a></h2>
 <p><code>--dry-run</code> prefixes configuration failures with
 <code>invalid server config &lt;path&gt;:</code>. Within that wrapper, TOML deserialization
